@@ -38,20 +38,22 @@ h1{margin:0;font:700 20px/1.2 "Space Grotesk","Noto Sans JP",sans-serif}
 .mlabel{font-weight:600;font-size:17px;min-width:7.5em;text-align:center}
 .total{font-size:clamp(48px,11vw,84px);font-weight:700;line-height:1;letter-spacing:-.02em;margin:10px 0 8px}
 .sub{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:15px}
-.meter{height:12px;border-radius:6px;background:color-mix(in srgb,var(--fink) 14%,transparent);margin-top:18px;overflow:hidden;max-width:640px}
-.meter i{display:block;height:100%;background:var(--fink);border-radius:6px}
-.meter.over i{background:#d7263d}
-.mtext{font-size:15px;margin-top:6px}
 .grid{display:grid;gap:32px}
 @media(min-width:900px){.grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 h2{font:700 22px/1.2 "Space Grotesk","Noto Sans JP",sans-serif;margin:0 0 14px}
-.cat{display:grid;grid-template-columns:7.5em minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;min-height:44px;padding:4px 8px;margin:0 -8px;border:0;border-radius:10px;background:transparent;text-align:left;cursor:pointer}
+.catwrap{display:grid;gap:20px 40px;align-items:center}
+@media(min-width:700px){.catwrap{grid-template-columns:minmax(220px,320px) minmax(0,1fr)}}
+.pie{width:100%;max-width:320px;aspect-ratio:1;margin:0 auto}
+.pie svg{display:block;width:100%;height:100%}
+.pie path{cursor:pointer;stroke:var(--bg);stroke-width:1.5;transition:opacity .15s}
+.pie path.dim{opacity:.28}
+.pie text{fill:var(--ink);text-anchor:middle;font-family:"Space Grotesk","Noto Sans JP",sans-serif}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:10px;vertical-align:-1px;flex:none}
+.cat{display:grid;grid-template-columns:minmax(0,1fr) auto 3.2em;gap:10px;align-items:center;width:100%;min-height:44px;padding:4px 8px;margin:0 -8px;border:0;border-radius:10px;background:transparent;text-align:left;cursor:pointer}
 .cat:hover,.cat.on{background:var(--soft)}
-.cat .bar{height:14px;border-radius:3px;background:var(--soft);overflow:hidden}
-.cat.on .bar,.cat:hover .bar{background:var(--bg)}
-.cat .bar i{display:block;height:100%;background:var(--ink)}
+#cats{max-width:520px}
 .cat .v{text-align:right;font-size:15px}
-.cat .v small{color:var(--mut);margin-left:6px;font-size:13px}
+.cat .p{text-align:right;color:var(--mut);font-size:14px}
 .trend{display:flex;align-items:flex-end;gap:6px;height:240px;border-bottom:1.5px solid var(--ink);padding-top:28px}
 .col{flex:1;max-width:72px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;border:0;background:transparent;padding:0;cursor:pointer;position:relative}
 .col i{display:block;width:100%;background:var(--line);border-radius:3px 3px 0 0;min-height:2px}
@@ -85,7 +87,7 @@ h2{font:700 22px/1.2 "Space Grotesk","Noto Sans JP",sans-serif;margin:0 0 14px}
 .empty p{margin:6px 0 16px}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-size:15px;max-width:calc(100% - 32px);opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.show{opacity:1}
-@media(prefers-reduced-motion:reduce){#toast{transition:none}}
+@media(prefers-reduced-motion:reduce){#toast,.pie path{transition:none}}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -100,7 +102,6 @@ h2{font:700 22px/1.2 "Space Grotesk","Noto Sans JP",sans-serif;margin:0 0 14px}
    <div class="mnav"><button id="prev" aria-label="前の月">‹</button><span class="mlabel" id="mlabel"></span><button id="next" aria-label="次の月">›</button></div>
    <div class="total num" id="total">¥0</div>
    <div class="sub" id="sub"></div>
-   <div id="budgetBox"></div>
   </div>
   <div class="empty" id="heroEmpty" hidden>
    <div class="total num" style="font-size:clamp(36px,8vw,56px)">まずは明細を</div>
@@ -110,12 +111,14 @@ h2{font:700 22px/1.2 "Space Grotesk","Noto Sans JP",sans-serif;margin:0 0 14px}
 </header>
 
 <main id="main">
- <section class="band"><div class="wrap grid">
-  <div>
-   <h2>カテゴリ別</h2>
-   <div id="cats"></div>
-   <p class="note">カテゴリをタップすると下の明細を絞り込みます。</p>
+ <section class="band"><div class="wrap">
+  <h2>何にお金を使ったか</h2>
+  <div class="catwrap">
+   <div class="pie" id="pie"></div>
+   <div><div id="cats"></div><p class="note">円グラフかカテゴリをタップすると、下の明細を絞り込みます。</p></div>
   </div>
+ </div></section>
+ <section class="band" style="padding-top:0"><div class="wrap">
   <div>
    <h2>月ごとの推移</h2>
    <div class="trend" id="trend"></div>
@@ -142,8 +145,6 @@ h2{font:700 22px/1.2 "Space Grotesk","Noto Sans JP",sans-serif;margin:0 0 14px}
    <input id="file" type="file" accept=".csv,text/csv,text/comma-separated-values,application/vnd.ms-excel" multiple hidden>
    <div class="note" style="margin:0">同じ支払日の明細を取り込み直すと、前のデータを置き換えます（二重計上されません）。</div>
   </div>
-  <h2 style="margin-top:28px">月の予算</h2>
-  <div class="bud"><input id="budget" type="text" inputmode="numeric" placeholder="例 150000" aria-label="月の予算（円）"><span>円 / 月</span></div>
  </div>
  <div>
   <h2>取り込み済みの明細</h2>
@@ -159,6 +160,7 @@ h2{font:700 22px/1.2 "Space Grotesk","Noto Sans JP",sans-serif;margin:0 0 14px}
 <script>
 {
 const CATS=['食料品','外食','コンビニ','日用品・薬','医療','交通・車','旅行','衣服・美容','娯楽','その他'];
+const COL={'食料品':'#2fbf71','外食':'#f28e2b','コンビニ':'#e0b400','日用品・薬':'#4e79a7','医療':'#e15759','交通・車':'#76b7b2','旅行':'#9c6ade','衣服・美容':'#ff9da7','娯楽':'#b07aa1','その他':'#9a9a9a'};
 const RULES=[
  ['旅行',['航空','コウクウ','airline','ホテル','じゃらん','楽天トラベル','airbnb']],
  ['交通・車',['タイムズカー','ハイウェイ','sa・pa','etc','ネクスコ','eneos','出光','コスモ','jr','suica','pasmo','タクシー','パーキング']],
@@ -173,7 +175,7 @@ const RULES=[
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const yen=n=>(n<0?'−':'')+'¥'+Math.abs(Math.round(n)).toLocaleString('ja-JP');
-const S={stmts:{},cfg:{rules:{},budget:0},month:null,filter:null,q:'',shown:40,mode:'none',loading:true};
+const S={stmts:{},cfg:{rules:{}},month:null,filter:null,q:'',shown:40,mode:'none',loading:true};
 let store=null,toastT;
 
 function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),3200)}
@@ -182,6 +184,16 @@ function rows(){return Object.values(S.stmts).flatMap(st=>(st.rows||[]).map(r=>(
 function monthsOf(rs){return [...new Set(rs.map(r=>r.d.slice(0,7)))].sort()}
 const mName=m=>{const[y,mo]=m.split('-');return y+'年'+(+mo)+'月'};
 
+function drawPie(cs,by,pos,tot,pct){
+ const C=100,R0=96,R1=60,pt=(r,a)=>(C+r*Math.cos(a)).toFixed(2)+' '+(C+r*Math.sin(a)).toFixed(2);
+ let a=-Math.PI/2,h='';
+ for(const c of cs){const v=Math.max(0,by[c]);if(!v||!pos)continue;const sw=Math.min(v/pos,0.99999)*Math.PI*2,b=a+sw,L=sw>Math.PI?1:0;
+  h+='<path data-c="'+esc(c)+'" class="'+(S.filter&&S.filter!==c?'dim':'')+'" fill="'+COL[c]+'" d="M'+pt(R0,a)+'A'+R0+' '+R0+' 0 '+L+' 1 '+pt(R0,b)+'L'+pt(R1,b)+'A'+R1+' '+R1+' 0 '+L+' 0 '+pt(R1,a)+'Z"><title>'+esc(c+' '+yen(by[c])+' '+pct(c)+'%')+'</title></path>';a=b}
+ const f=S.filter&&by[S.filter]!=null?S.filter:null;
+ const t1=f?f:'合計',t2=yen(f?by[f]:tot),t3=f?pct(f)+'%':cs.length+'カテゴリ';
+ h+='<text x="100" y="86" font-size="12" style="fill:var(--mut)">'+esc(t1)+'</text><text x="100" y="108" font-size="'+(t2.length>9?17:20)+'" font-weight="700">'+esc(t2)+'</text><text x="100" y="126" font-size="12" style="fill:var(--mut)">'+esc(t3)+'</text>';
+ $('pie').innerHTML='<svg viewBox="0 0 200 200" role="img" aria-label="カテゴリ別の支出の円グラフ">'+h+'</svg>';
+}
 function render(){
  const all=rows(),ms=monthsOf(all),has=all.length>0;
  $('heroData').hidden=!has;$('heroEmpty').hidden=has||S.loading;$('main').hidden=!has;
@@ -198,15 +210,14 @@ function render(){
  const big=mr.slice().sort((a,b)=>b.a-a.a)[0];if(big)sub.push('最大 '+big.s+' '+yen(big.a));
  const pays=[...new Set(mr.map(r=>r.pay))].filter(Boolean).sort();if(pays.length)sub.push(pays.map(p=>p.slice(5).replace('-','/')).join('・')+' 引き落とし分');
  $('sub').innerHTML=sub.map(t=>'<span>'+esc(t)+'</span>').join('');
- const b=S.cfg.budget||0;
- if(b>0){const p=tot/b;$('budgetBox').innerHTML='<div class="meter'+(p>1?' over':'')+'"><i style="width:'+Math.min(100,p*100).toFixed(1)+'%"></i></div><div class="mtext">予算 '+esc(yen(b))+' の '+Math.round(p*100)+'%・'+(p>1?'超過 '+esc(yen(tot-b)):'残り '+esc(yen(b-tot)))+'</div>'}
- else $('budgetBox').innerHTML='<div class="mtext" style="margin-top:14px">下の「月の予算」を入れると、使いすぎが一目でわかります。</div>';
  // categories
  const by={};mr.forEach(r=>{const c=catOf(r.s);by[c]=(by[c]||0)+r.a});
- const cs=CATS.filter(c=>by[c]).sort((a,b)=>by[b]-by[a]),mx=Math.max(1,...cs.map(c=>by[c]));
- $('cats').innerHTML=cs.map(c=>'<button class="cat'+(S.filter===c?' on':'')+'" data-c="'+esc(c)+'"><span>'+esc(c)+'</span><span class="bar"><i style="width:'+(Math.max(0,by[c])/mx*100).toFixed(1)+'%"></i></span><span class="v num">'+esc(yen(by[c]))+'<small>'+(tot?Math.round(by[c]/tot*100):0)+'%</small></span></button>').join('');
+ const cs=CATS.filter(c=>by[c]).sort((a,b)=>by[b]-by[a]),pos=cs.reduce((s,c)=>s+Math.max(0,by[c]),0);
+ const pct=c=>{const v=pos?Math.max(0,by[c])/pos*100:0;return v>0&&v<1?'<1':Math.round(v)};
+ $('cats').innerHTML=cs.map(c=>'<button class="cat'+(S.filter===c?' on':'')+'" data-c="'+esc(c)+'"><span><i class="sw" style="background:'+COL[c]+'"></i>'+esc(c)+'</span><span class="v num">'+esc(yen(by[c]))+'</span><span class="p num">'+pct(c)+'%</span></button>').join('');
+ drawPie(cs,by,pos,tot,pct);
  // trend
- const tm=ms.slice(-12),tv=tm.map(m=>all.filter(r=>r.d.startsWith(m)).reduce((s,r)=>s+r.a,0)),tx=Math.max(1,...tv,b);
+ const tm=ms.slice(-12),tv=tm.map(m=>all.filter(r=>r.d.startsWith(m)).reduce((s,r)=>s+r.a,0)),tx=Math.max(1,...tv);
  $('trend').innerHTML=tm.map((m,k)=>'<button class="col'+(m===S.month?' on':'')+'" data-m="'+esc(m)+'" aria-label="'+esc(mName(m)+' '+yen(tv[k]))+'"><i style="height:'+(Math.max(0,tv[k])/tx*100).toFixed(1)+'%;position:relative">'+(m===S.month?'<span class="num" style="left:50%;transform:translateX(-50%)">'+esc(yen(tv[k]).replace(/,\d{3}$/,'千').replace('千','k'))+'</span>':'')+'</i></button>').join('');
  $('tlab').innerHTML=tm.map(m=>'<span>'+(+m.slice(5))+'月</span>').join('');
  // list
@@ -233,8 +244,8 @@ async function delStmt(id){const o={...S.stmts};delete o[id];S.stmts=o;await sav
 function saveCfg(){save('cfg')}
 async function boot(){
  try{store=await idb()}catch(e){store=ls}
- try{S.stmts=(await store.get('stmts'))||{};const c=await store.get('cfg');if(c)S.cfg={rules:{...(c.rules||{})},budget:+c.budget||0}}catch(e){toast('データを読み込めませんでした')}
- S.loading=false;fillBudget();render();
+ try{S.stmts=(await store.get('stmts'))||{};const c=await store.get('cfg');if(c)S.cfg={rules:{...(c.rules||{})}}}catch(e){toast('データを読み込めませんでした')}
+ S.loading=false;render();
  try{if(navigator.storage&&navigator.storage.persist){S.persist=await navigator.storage.persist();render()}}catch(e){}
  await takeShared();
 }
@@ -245,7 +256,6 @@ async function takeShared(){
   history.replaceState(null,'',location.pathname);
   if(fs.length)await importFiles(fs)}catch(e){toast('共有されたファイルを読めませんでした')}
 }
-function fillBudget(){const el=$('budget');if(document.activeElement!==el)el.value=S.cfg.budget?S.cfg.budget.toLocaleString('ja-JP'):''}
 
 // ---- CSV
 function parseCSV(t){const out=[];let row=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}else if(c==='"')q=true;else if(c===','){row.push(f);f=''}else if(c==='\n'){row.push(f);out.push(row);row=[];f=''}else if(c!=='\r')f+=c}if(f||row.length){row.push(f);out.push(row)}return out}
@@ -279,13 +289,12 @@ document.addEventListener('drop',e=>{const fs=[...(e.dataTransfer&&e.dataTransfe
 $('prev').onclick=()=>{const ms=monthsOf(rows()),i=ms.indexOf(S.month);if(i>0){S.month=ms[i-1];S.shown=40;render()}};
 $('next').onclick=()=>{const ms=monthsOf(rows()),i=ms.indexOf(S.month);if(i<ms.length-1){S.month=ms[i+1];S.shown=40;render()}};
 $('cats').onclick=e=>{const b=e.target.closest('.cat');if(!b)return;S.filter=S.filter===b.dataset.c?null:b.dataset.c;S.shown=40;render();$('list').scrollIntoView({behavior:'smooth',block:'start'})};
+$('pie').onclick=e=>{const p=e.target.closest('path');if(!p)return;S.filter=S.filter===p.dataset.c?null:p.dataset.c;S.shown=40;render()};
 $('trend').onclick=e=>{const b=e.target.closest('.col');if(b){S.month=b.dataset.m;S.shown=40;render()}};
 $('chip').onclick=e=>{if(e.target.id==='clr'){S.filter=null;render()}};
 $('q').oninput=e=>{S.q=e.target.value;S.shown=40;render()};
 $('more').onclick=()=>{S.shown+=40;render()};
 $('list').addEventListener('change',e=>{const s=e.target.dataset.s;if(s==null)return;S.cfg.rules={...S.cfg.rules,[s]:e.target.value};saveCfg();render();toast('「'+s+'」を'+e.target.value+'に設定しました')});
-let budT;$('budget').addEventListener('input',e=>{clearTimeout(budT);budT=setTimeout(()=>{const v=int(e.target.value);if(v!==S.cfg.budget){S.cfg.budget=v;saveCfg();render()}},700)});
-$('budget').addEventListener('blur',fillBudget);
 $('stmts').onclick=async e=>{const b=e.target.closest('[data-del]');if(!b)return;if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='本当に削除';setTimeout(()=>{b.classList.remove('arm');b.textContent='削除'},4000);return}try{await delStmt(b.dataset.del);toast('削除しました')}catch(err){toast('削除できませんでした')}};
 
 $('exp').onclick=()=>{const d=new Date(),n='kakeibo-backup-'+d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'.json';
@@ -297,7 +306,7 @@ $('imp').addEventListener('change',async e=>{const f=e.target.files[0];e.target.
  catch(err){toast('この家計簿のバックアップファイルではないようです')}});
 let pendingRestore=null;
 {const b=document.createElement('button');b.className='btn del arm';b.id='rst';b.hidden=true;$('impl').after(b);
- b.onclick=async()=>{const x=pendingRestore;if(!x)return;pendingRestore=null;b.hidden=true;$('impl').hidden=false;S.stmts=x.stmts||{};S.cfg={rules:{...((x.cfg&&x.cfg.rules)||{})},budget:+(x.cfg&&x.cfg.budget)||0};S.month=null;await save('stmts');await save('cfg');fillBudget();render();toast('復元しました')}}
+ b.onclick=async()=>{const x=pendingRestore;if(!x)return;pendingRestore=null;b.hidden=true;$('impl').hidden=false;S.stmts=x.stmts||{};S.cfg={rules:{...((x.cfg&&x.cfg.rules)||{})}};S.month=null;await save('stmts');await save('cfg');render();toast('復元しました')}}
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 render();boot();
 }

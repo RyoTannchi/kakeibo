@@ -1,4 +1,4 @@
-const V = 'kakeibo-v1';
+const V = 'kakeibo-v2';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable.png'];
 
 self.addEventListener('install', e => {
@@ -32,10 +32,10 @@ self.addEventListener('fetch', e => {
   }
   if (r.method !== 'GET') return;
 
-  // App files: network first so updates arrive, cache when offline
+  // App files: always ask GitHub for the newest version (skipping the browser's HTTP cache), use the saved copy when offline
   if (u.origin === location.origin) {
     e.respondWith(
-      fetch(r).then(res => {
+      fetch(r.url, { cache: 'no-cache', credentials: 'same-origin' }).then(res => {
         if (res.ok) { const cp = res.clone(); caches.open(V).then(c => c.put(r, cp)); }
         return res;
       }).catch(() => caches.match(r, { ignoreSearch: true }).then(m => m || caches.match('./index.html')))
