@@ -98,9 +98,26 @@ h2{font:700 22px/1.2 "Space Grotesk","Noto Sans JP",sans-serif;margin:0 0 14px}
 .bud input{width:11em;min-height:44px;font-size:16px;padding:0 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);text-align:right}
 .empty{padding:12px 0 4px;max-width:36em}
 .empty p{margin:6px 0 16px}
-#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-size:15px;max-width:calc(100% - 32px);opacity:0;pointer-events:none;transition:opacity .2s}
+/* menu */
+.acts{display:flex;align-items:center;gap:8px}
+.menubtn{width:44px;height:44px;border-radius:50%;border:0;background:transparent;color:var(--fink);display:grid;place-items:center;cursor:pointer}
+.menubtn:hover{background:color-mix(in srgb,var(--fink) 10%,transparent)}
+.menubtn:focus-visible,.close:focus-visible{outline:3px solid #2fbf71;outline-offset:2px}
+.drawer{position:fixed;inset:0;z-index:50}
+.drawer[hidden]{display:none}
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.45)}
+.panel{position:absolute;top:0;right:0;bottom:0;width:min(420px,92vw);background:var(--bg);color:var(--ink);overflow-y:auto;overscroll-behavior:contain;padding:max(16px,env(safe-area-inset-top)) 20px max(32px,env(safe-area-inset-bottom));box-shadow:-8px 0 24px rgba(0,0,0,.18);animation:slidein .22s ease-out}
+@keyframes slidein{from{transform:translateX(100%)}}
+.phead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.phead h2{margin:0}
+.close{width:44px;height:44px;border-radius:50%;border:0;background:transparent;font-size:26px;line-height:1;cursor:pointer}
+.panel section{padding:20px 0;border-top:1px solid var(--line)}
+.panel h3{font:700 18px/1.3 "Space Grotesk","Noto Sans JP",sans-serif;margin:0 0 10px}
+.panel .drop{padding:16px}
+body.locked{overflow:hidden}
+#toast{z-index:60;position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-size:15px;max-width:calc(100% - 32px);opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.show{opacity:1}
-@media(prefers-reduced-motion:reduce){#toast,.pie path{transition:none}}
+@media(prefers-reduced-motion:reduce){#toast,.pie path{transition:none}.panel{animation:none}}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -109,7 +126,7 @@ h2{font:700 22px/1.2 "Space Grotesk","Noto Sans JP",sans-serif;margin:0 0 14px}
  <div class="wrap">
   <div class="top">
    <h1>家計簿</h1>
-   <label class="btn solid" for="file">CSVを取り込む</label>
+   <div class="acts"><label class="btn solid" for="file">CSVを取り込む</label><button class="menubtn" id="menuBtn" aria-label="メニューを開く" aria-expanded="false" aria-controls="drawer"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>
   </div>
   <div id="heroData">
    <div class="mnav"><div class="mstep"><button id="prev" aria-label="前へ">‹</button><span class="mlabel" id="mlabel"></span><button id="next" aria-label="次へ">›</button></div><div class="seg" id="per"><button data-p="month" aria-pressed="true">月別</button><button data-p="year" aria-pressed="false">年別</button></div></div>
@@ -149,27 +166,40 @@ h2{font:700 22px/1.2 "Space Grotesk","Noto Sans JP",sans-serif;margin:0 0 14px}
  </div></section>
 </main>
 
-<section class="band" style="background:var(--soft)"><div class="wrap grid">
- <div>
-  <h2>明細の取り込み</h2>
-  <div class="drop" id="drop">
-   <div>CSVファイルをここにドロップ、またはボタンから選択。複数ファイルもまとめて取り込めます。</div>
-   <label class="btn" for="file">ファイルを選ぶ</label>
-   <input id="file" type="file" accept=".csv,text/csv,text/comma-separated-values,application/vnd.ms-excel" multiple hidden>
-   <div class="note" style="margin:0">同じ支払日の明細を取り込み直すと、前のデータを置き換えます（二重計上されません）。</div>
-  </div>
+<div class="drawer" id="drawer" hidden>
+ <div class="scrim" id="scrim"></div>
+ <div class="panel" role="dialog" aria-modal="true" aria-labelledby="mtitle">
+  <div class="phead"><h2 id="mtitle">メニュー</h2><button class="close" id="closeBtn" aria-label="メニューを閉じる">×</button></div>
+  <section style="border-top:0;padding-top:8px">
+   <h3>明細の取り込み</h3>
+   <div class="drop" id="drop">
+    <div>CSVファイルをここにドロップ、またはボタンから選択。複数のファイルもまとめて取り込めます。</div>
+    <label class="btn" for="file">ファイルを選ぶ</label>
+    <input id="file" type="file" accept=".csv,text/csv,text/comma-separated-values,application/vnd.ms-excel" multiple hidden>
+    <div class="note" style="margin:0">同じ支払日の明細を取り込み直すと、前のデータと置き換わります（二重に数えません）。</div>
+   </div>
+  </section>
+  <section>
+   <h3>取り込んだ明細</h3>
+   <div id="stmts"></div>
+  </section>
+  <section>
+   <h3>分類AI</h3>
+   <p class="note" id="aiinfo" style="margin:0"></p>
+  </section>
+  <section>
+   <h3>バックアップ</h3>
+   <p class="note" id="mode" style="margin:0 0 12px"></p>
+   <div class="bud"><button class="btn" id="exp">書き出す</button><label class="btn" for="imp" id="impl">復元する</label><input id="imp" type="file" accept=".json,application/json" hidden></div>
+   <p class="note">機種変更の前や、月に一度くらい書き出しておくと安心です。復元すると今のデータは置き換わります。</p>
+  </section>
+  <section>
+   <h3>データの削除</h3>
+   <p class="note" style="margin:0 0 12px">取り込んだ明細と、手で直したジャンルをすべて消します。元には戻せないので、先にバックアップを書き出しておくのがおすすめです。</p>
+   <button class="btn del" id="wipe">すべてのデータを削除</button>
+  </section>
  </div>
- <div>
-  <h2>取り込み済みの明細</h2>
-  <div id="stmts"></div>
-  <h2 style="margin-top:28px">分類AI</h2>
-  <p class="note" id="aiinfo" style="margin:0"></p>
-  <h2 style="margin-top:28px">バックアップ</h2>
-  <p class="note" id="mode" style="margin:0 0 12px"></p>
-  <div class="bud"><button class="btn" id="exp">書き出す</button><label class="btn" for="imp" id="impl">復元する</label><input id="imp" type="file" accept=".json,application/json" hidden></div>
-  <p class="note">機種変更の前や、月に一度くらい書き出しておくと安心です。復元すると今のデータは置き換わります。</p>
- </div>
-</div></section>
+</div>
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script>
@@ -351,7 +381,7 @@ async function importFiles(files){
    for(const pay in grp){const id='s-'+pay;await putStmt(id,{pay,rows:grp[pay],file:f.name.slice(0,120),at:new Date().toISOString()});n+=grp[pay].length;const lm=grp[pay].map(r=>r.d.slice(0,7)).sort().pop();if(!last||lm>last)last=lm}
   }catch(e){toast(f.name+' を取り込めませんでした'+(e&&e.code==='quota_exceeded'?'（保存容量の上限）':''))}
  }
- if(n){S.month=last;S.year=last.slice(0,4);S.filter=null;toast(n+'件の明細を取り込みました');render()}
+ if(n){closeMenu();S.month=last;S.year=last.slice(0,4);S.filter=null;toast(n+'件の明細を取り込みました');render()}
  $('file').value='';
 }
 
@@ -364,6 +394,13 @@ document.addEventListener('drop',e=>{const fs=[...(e.dataTransfer&&e.dataTransfe
 function step(dir){const ms=monthsOf(rows());if(S.period==='year'){const ys=[...new Set(ms.map(m=>m.slice(0,4)))],j=ys.indexOf(S.year)+dir;if(j<0||j>=ys.length)return;S.year=ys[j];const inY=ms.filter(m=>m.startsWith(S.year));S.month=dir<0?inY[inY.length-1]:inY[0]}else{const j=ms.indexOf(S.month)+dir;if(j<0||j>=ms.length)return;S.month=ms[j];S.year=S.month.slice(0,4)}S.shown=40;render()}
 $('prev').onclick=()=>step(-1);
 $('next').onclick=()=>step(1);
+let lastFocus=null;
+function openMenu(){lastFocus=document.activeElement;$('drawer').hidden=false;document.body.classList.add('locked');$('menuBtn').setAttribute('aria-expanded','true');$('closeBtn').focus()}
+function closeMenu(){if($('drawer').hidden)return;$('drawer').hidden=true;document.body.classList.remove('locked');$('menuBtn').setAttribute('aria-expanded','false');if(lastFocus&&lastFocus.focus)lastFocus.focus()}
+$('menuBtn').onclick=openMenu;$('closeBtn').onclick=closeMenu;$('scrim').onclick=closeMenu;
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu()});
+$('wipe').onclick=async e=>{const b=e.currentTarget;if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='本当にすべて削除する';setTimeout(()=>{b.classList.remove('arm');b.textContent='すべてのデータを削除'},5000);return}
+ b.classList.remove('arm');b.textContent='すべてのデータを削除';S.stmts={};S.cfg={rules:{}};S.month=null;S.year=null;S.filter=null;await save('stmts');await save('cfg');render();toast('すべてのデータを削除しました')};
 $('per').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.p===S.period)return;S.period=b.dataset.p;if(S.period==='year')S.year=S.month.slice(0,4);S.filter=null;S.shown=40;try{localStorage.setItem('kakeibo-period',S.period)}catch(err){}render()};
 $('cats').onclick=e=>{const b=e.target.closest('.cat');if(!b)return;S.filter=S.filter===b.dataset.k?null:b.dataset.k;S.shown=40;render();$('list').scrollIntoView({behavior:'smooth',block:'start'})};
 $('seg').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.v===S.view)return;S.view=b.dataset.v;S.filter=null;S.shown=40;try{localStorage.setItem('kakeibo-view',S.view)}catch(err){}render()};
