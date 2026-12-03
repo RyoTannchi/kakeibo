@@ -41,6 +41,14 @@ h1{margin:0;font:700 20px/1.2 "Space Grotesk","Noto Sans JP",sans-serif}
 .grid{display:grid;gap:32px}
 @media(min-width:900px){.grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 h2{font:700 22px/1.2 "Space Grotesk","Noto Sans JP",sans-serif;margin:0 0 14px}
+.pieHead{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;margin-bottom:16px}
+.pieHead h2{margin:0}
+.seg{display:inline-flex;border:1.5px solid var(--ink);border-radius:999px;padding:3px}
+.seg button{min-height:40px;padding:0 18px;border:0;border-radius:999px;background:transparent;font-weight:600;font-size:15px;cursor:pointer;white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg button:focus-visible{outline:3px solid #2fbf71;outline-offset:2px}
+.cat .n{color:var(--mut);font-size:13px;margin-left:8px;white-space:nowrap}
+.cat .nm{overflow-wrap:anywhere}
 .catwrap{display:grid;gap:20px 40px;align-items:center}
 @media(min-width:700px){.catwrap{grid-template-columns:minmax(220px,320px) minmax(0,1fr)}}
 .pie{width:100%;max-width:320px;aspect-ratio:1;margin:0 auto}
@@ -112,10 +120,10 @@ h2{font:700 22px/1.2 "Space Grotesk","Noto Sans JP",sans-serif;margin:0 0 14px}
 
 <main id="main">
  <section class="band"><div class="wrap">
-  <h2>何にお金を使ったか</h2>
+  <div class="pieHead"><h2>何にお金を使ったか</h2><div class="seg" id="seg"><button data-v="cat" aria-pressed="true">ジャンル別</button><button data-v="shop" aria-pressed="false">お店別</button></div></div>
   <div class="catwrap">
    <div class="pie" id="pie"></div>
-   <div><div id="cats"></div><p class="note">円グラフかカテゴリをタップすると、下の明細を絞り込みます。</p></div>
+   <div><div id="cats"></div><p class="note">円グラフか一覧をタップすると、下の明細を絞り込みます。</p></div>
   </div>
  </div></section>
  <section class="band" style="padding-top:0"><div class="wrap">
@@ -175,7 +183,7 @@ const RULES=[
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const yen=n=>(n<0?'−':'')+'¥'+Math.abs(Math.round(n)).toLocaleString('ja-JP');
-const S={stmts:{},cfg:{rules:{}},month:null,filter:null,q:'',shown:40,mode:'none',loading:true};
+const S={stmts:{},cfg:{rules:{}},month:null,filter:null,q:'',shown:40,mode:'none',loading:true,view:(()=>{try{return localStorage.getItem('kakeibo-view')==='shop'?'shop':'cat'}catch(e){return 'cat'}})()};
 let store=null,toastT;
 
 function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),3200)}
@@ -184,15 +192,32 @@ function rows(){return Object.values(S.stmts).flatMap(st=>(st.rows||[]).map(r=>(
 function monthsOf(rs){return [...new Set(rs.map(r=>r.d.slice(0,7)))].sort()}
 const mName=m=>{const[y,mo]=m.split('-');return y+'年'+(+mo)+'月'};
 
-function drawPie(cs,by,pos,tot,pct){
+const SHOPCOL=['#4e79a7','#f28e2b','#e15759','#76b7b2','#2fbf71','#e0b400','#9c6ade','#ff9da7','#b07aa1'];
+const skey=x=>x.normalize('NFKC').replace(/\s+/g,' ').trim();
+function groups(mr){
+ const m={};
+ if(S.view==='shop'){
+  mr.forEach(r=>{const k=skey(r.s),g=m[k]||(m[k]={k,label:k,v:0,n:0});g.v+=r.a;g.n++});
+  const arr=Object.values(m).sort((a,b)=>b.v-a.v),top=arr.slice(0,9),rest=arr.slice(9);
+  top.forEach((g,i)=>g.col=SHOPCOL[i]);
+  if(rest.length)top.push({k:'__other',label:'その他のお店（'+rest.length+'店）',v:rest.reduce((t,g)=>t+g.v,0),n:rest.reduce((t,g)=>t+g.n,0),col:'#9a9a9a',keys:new Set(rest.map(g=>g.k))});
+  top.count=arr.length;return top}
+ mr.forEach(r=>{const c=catOf(r.s),g=m[c]||(m[c]={k:c,label:c,v:0,n:0,col:COL[c]});g.v+=r.a;g.n++});
+ const arr=Object.values(m).sort((a,b)=>b.v-a.v);arr.count=arr.length;return arr}
+function inGroup(r,gs){
+ if(!S.filter)return true;
+ if(S.view==='shop'){const k=skey(r.s);if(S.filter==='__other'){const o=gs.find(g=>g.k==='__other');return !!(o&&o.keys.has(k))}return k===S.filter}
+ return catOf(r.s)===S.filter}
+function drawPie(gs,pos,tot,pct){
  const C=100,R0=96,R1=60,pt=(r,a)=>(C+r*Math.cos(a)).toFixed(2)+' '+(C+r*Math.sin(a)).toFixed(2);
  let a=-Math.PI/2,h='';
- for(const c of cs){const v=Math.max(0,by[c]);if(!v||!pos)continue;const sw=Math.min(v/pos,0.99999)*Math.PI*2,b=a+sw,L=sw>Math.PI?1:0;
-  h+='<path data-c="'+esc(c)+'" class="'+(S.filter&&S.filter!==c?'dim':'')+'" fill="'+COL[c]+'" d="M'+pt(R0,a)+'A'+R0+' '+R0+' 0 '+L+' 1 '+pt(R0,b)+'L'+pt(R1,b)+'A'+R1+' '+R1+' 0 '+L+' 0 '+pt(R1,a)+'Z"><title>'+esc(c+' '+yen(by[c])+' '+pct(c)+'%')+'</title></path>';a=b}
- const f=S.filter&&by[S.filter]!=null?S.filter:null;
- const t1=f?f:'合計',t2=yen(f?by[f]:tot),t3=f?pct(f)+'%':cs.length+'カテゴリ';
+ for(const g of gs){const v=Math.max(0,g.v);if(!v||!pos)continue;const sw=Math.min(v/pos,0.99999)*Math.PI*2,b=a+sw,L=sw>Math.PI?1:0;
+  h+='<path data-k="'+esc(g.k)+'" class="'+(S.filter&&S.filter!==g.k?'dim':'')+'" fill="'+g.col+'" d="M'+pt(R0,a)+'A'+R0+' '+R0+' 0 '+L+' 1 '+pt(R0,b)+'L'+pt(R1,b)+'A'+R1+' '+R1+' 0 '+L+' 0 '+pt(R1,a)+'Z"><title>'+esc(g.label+' '+yen(g.v)+' '+pct(g)+'%')+'</title></path>';a=b}
+ const f=S.filter?gs.find(g=>g.k===S.filter):null;
+ let t1=f?f.label:'合計';if(t1.length>11)t1=t1.slice(0,10)+'…';
+ const t2=yen(f?f.v:tot),t3=f?pct(f)+'%・'+f.n+'回':gs.count+(S.view==='shop'?'店':'ジャンル');
  h+='<text x="100" y="86" font-size="12" style="fill:var(--mut)">'+esc(t1)+'</text><text x="100" y="108" font-size="'+(t2.length>9?17:20)+'" font-weight="700">'+esc(t2)+'</text><text x="100" y="126" font-size="12" style="fill:var(--mut)">'+esc(t3)+'</text>';
- $('pie').innerHTML='<svg viewBox="0 0 200 200" role="img" aria-label="カテゴリ別の支出の円グラフ">'+h+'</svg>';
+ $('pie').innerHTML='<svg viewBox="0 0 200 200" role="img" aria-label="'+(S.view==='shop'?'お店別':'ジャンル別')+'の支出の円グラフ">'+h+'</svg>';
 }
 function render(){
  const all=rows(),ms=monthsOf(all),has=all.length>0;
@@ -211,19 +236,21 @@ function render(){
  const pays=[...new Set(mr.map(r=>r.pay))].filter(Boolean).sort();if(pays.length)sub.push(pays.map(p=>p.slice(5).replace('-','/')).join('・')+' 引き落とし分');
  $('sub').innerHTML=sub.map(t=>'<span>'+esc(t)+'</span>').join('');
  // categories
- const by={};mr.forEach(r=>{const c=catOf(r.s);by[c]=(by[c]||0)+r.a});
- const cs=CATS.filter(c=>by[c]).sort((a,b)=>by[b]-by[a]),pos=cs.reduce((s,c)=>s+Math.max(0,by[c]),0);
- const pct=c=>{const v=pos?Math.max(0,by[c])/pos*100:0;return v>0&&v<1?'<1':Math.round(v)};
- $('cats').innerHTML=cs.map(c=>'<button class="cat'+(S.filter===c?' on':'')+'" data-c="'+esc(c)+'"><span><i class="sw" style="background:'+COL[c]+'"></i>'+esc(c)+'</span><span class="v num">'+esc(yen(by[c]))+'</span><span class="p num">'+pct(c)+'%</span></button>').join('');
- drawPie(cs,by,pos,tot,pct);
+ const gs=groups(mr),pos=gs.reduce((t,g)=>t+Math.max(0,g.v),0);
+ if(S.filter&&!gs.some(g=>g.k===S.filter))S.filter=null;
+ const pct=g=>{const v=pos?Math.max(0,g.v)/pos*100:0;return v>0&&v<1?'<1':Math.round(v)};
+ for(const b of $('seg').children)b.setAttribute('aria-pressed',String(b.dataset.v===S.view));
+ $('cats').innerHTML=gs.map(g=>'<button class="cat'+(S.filter===g.k?' on':'')+'" data-k="'+esc(g.k)+'"><span class="nm"><i class="sw" style="background:'+g.col+'"></i>'+esc(g.label)+'<span class="n">'+g.n+'回</span></span><span class="v num">'+esc(yen(g.v))+'</span><span class="p num">'+pct(g)+'%</span></button>').join('');
+ drawPie(gs,pos,tot,pct);
  // trend
  const tm=ms.slice(-12),tv=tm.map(m=>all.filter(r=>r.d.startsWith(m)).reduce((s,r)=>s+r.a,0)),tx=Math.max(1,...tv);
  $('trend').innerHTML=tm.map((m,k)=>'<button class="col'+(m===S.month?' on':'')+'" data-m="'+esc(m)+'" aria-label="'+esc(mName(m)+' '+yen(tv[k]))+'"><i style="height:'+(Math.max(0,tv[k])/tx*100).toFixed(1)+'%;position:relative">'+(m===S.month?'<span class="num" style="left:50%;transform:translateX(-50%)">'+esc(yen(tv[k]).replace(/,\d{3}$/,'千').replace('千','k'))+'</span>':'')+'</i></button>').join('');
  $('tlab').innerHTML=tm.map(m=>'<span>'+(+m.slice(5))+'月</span>').join('');
  // list
- $('chip').innerHTML=S.filter?'<span class="chip">'+esc(S.filter)+'<button id="clr" aria-label="絞り込みを解除">×</button></span>':'';
+ const fg=S.filter&&gs.find(g=>g.k===S.filter);
+ $('chip').innerHTML=fg?'<span class="chip">'+esc(fg.label)+'<button id="clr" aria-label="絞り込みを解除">×</button></span>':'';
  const q=S.q.normalize('NFKC').toLowerCase();
- const lr=mr.filter(r=>(!S.filter||catOf(r.s)===S.filter)&&(!q||r.s.normalize('NFKC').toLowerCase().includes(q))).sort((a,b)=>b.d.localeCompare(a.d)||b.a-a.a);
+ const lr=mr.filter(r=>inGroup(r,gs)&&(!q||r.s.normalize('NFKC').toLowerCase().includes(q))).sort((a,b)=>b.d.localeCompare(a.d)||b.a-a.a);
  const opts=c=>CATS.map(x=>'<option'+(x===c?' selected':'')+'>'+x+'</option>').join('');
  $('list').innerHTML=lr.length?lr.slice(0,S.shown).map(r=>{const c=catOf(r.s);return '<div class="tx"><span class="d num">'+(+r.d.slice(5,7))+'/'+(+r.d.slice(8))+'</span><span class="s">'+esc(r.s)+'<small>'+esc(r.m||'')+'</small></span><span class="a num">'+esc(yen(r.a))+'</span><select data-s="'+esc(r.s)+'" aria-label="カテゴリ">'+opts(c)+'</select></div>'}).join(''):'<p class="note">該当する明細はありません。</p>';
  $('more').hidden=lr.length<=S.shown;
@@ -288,8 +315,9 @@ const dz=$('drop');
 document.addEventListener('drop',e=>{const fs=[...(e.dataTransfer&&e.dataTransfer.files||[])];if(fs.length)importFiles(fs)});
 $('prev').onclick=()=>{const ms=monthsOf(rows()),i=ms.indexOf(S.month);if(i>0){S.month=ms[i-1];S.shown=40;render()}};
 $('next').onclick=()=>{const ms=monthsOf(rows()),i=ms.indexOf(S.month);if(i<ms.length-1){S.month=ms[i+1];S.shown=40;render()}};
-$('cats').onclick=e=>{const b=e.target.closest('.cat');if(!b)return;S.filter=S.filter===b.dataset.c?null:b.dataset.c;S.shown=40;render();$('list').scrollIntoView({behavior:'smooth',block:'start'})};
-$('pie').onclick=e=>{const p=e.target.closest('path');if(!p)return;S.filter=S.filter===p.dataset.c?null:p.dataset.c;S.shown=40;render()};
+$('cats').onclick=e=>{const b=e.target.closest('.cat');if(!b)return;S.filter=S.filter===b.dataset.k?null:b.dataset.k;S.shown=40;render();$('list').scrollIntoView({behavior:'smooth',block:'start'})};
+$('seg').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.v===S.view)return;S.view=b.dataset.v;S.filter=null;S.shown=40;try{localStorage.setItem('kakeibo-view',S.view)}catch(err){}render()};
+$('pie').onclick=e=>{const p=e.target.closest('path');if(!p)return;S.filter=S.filter===p.dataset.k?null:p.dataset.k;S.shown=40;render()};
 $('trend').onclick=e=>{const b=e.target.closest('.col');if(b){S.month=b.dataset.m;S.shown=40;render()}};
 $('chip').onclick=e=>{if(e.target.id==='clr'){S.filter=null;render()}};
 $('q').oninput=e=>{S.q=e.target.value;S.shown=40;render()};
