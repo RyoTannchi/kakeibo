@@ -32,9 +32,12 @@ button,select,input,.btn{font:inherit;color:inherit}
 .hero{background:var(--field);color:var(--fink);border-bottom:1px solid var(--line)}
 .top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
 h1{margin:0;font:700 20px/1.2 "Space Grotesk","Noto Sans JP",sans-serif}
-.mnav{display:flex;align-items:center;gap:4px;margin-top:22px}
-.mnav button{width:44px;height:44px;border-radius:50%;border:0;background:transparent;font-size:22px;cursor:pointer}
-.mnav button:disabled{opacity:.25;cursor:default}
+.mnav{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;margin-top:22px}
+.mstep{display:flex;align-items:center;gap:4px}
+.hero .seg{border-color:var(--fink)}
+.hero .seg button[aria-pressed=true]{background:var(--fink);color:var(--field)}
+.mstep button{width:44px;height:44px;border-radius:50%;border:0;background:transparent;font-size:22px;cursor:pointer}
+.mstep button:disabled{opacity:.25;cursor:default}
 .mlabel{font-weight:600;font-size:17px;min-width:7.5em;text-align:center}
 .total{font-size:clamp(48px,11vw,84px);font-weight:700;line-height:1;letter-spacing:-.02em;margin:10px 0 8px}
 .sub{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:15px}
@@ -43,8 +46,8 @@ h1{margin:0;font:700 20px/1.2 "Space Grotesk","Noto Sans JP",sans-serif}
 h2{font:700 22px/1.2 "Space Grotesk","Noto Sans JP",sans-serif;margin:0 0 14px}
 .pieHead{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;margin-bottom:16px}
 .pieHead h2{margin:0}
-.seg{display:inline-flex;border:1.5px solid var(--ink);border-radius:999px;padding:3px}
-.seg button{min-height:40px;padding:0 18px;border:0;border-radius:999px;background:transparent;font-weight:600;font-size:15px;cursor:pointer;white-space:nowrap}
+.seg{display:inline-flex;flex:none;border:1.5px solid var(--ink);border-radius:999px;padding:3px}
+.seg button{flex:none;min-height:40px;padding:0 18px;border:0;border-radius:999px;background:transparent;font-weight:600;font-size:15px;cursor:pointer;white-space:nowrap}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .seg button:focus-visible{outline:3px solid #2fbf71;outline-offset:2px}
 .cat .n{color:var(--mut);font-size:13px;margin-left:8px;white-space:nowrap}
@@ -107,7 +110,7 @@ h2{font:700 22px/1.2 "Space Grotesk","Noto Sans JP",sans-serif;margin:0 0 14px}
    <label class="btn solid" for="file">CSVを取り込む</label>
   </div>
   <div id="heroData">
-   <div class="mnav"><button id="prev" aria-label="前の月">‹</button><span class="mlabel" id="mlabel"></span><button id="next" aria-label="次の月">›</button></div>
+   <div class="mnav"><div class="mstep"><button id="prev" aria-label="前へ">‹</button><span class="mlabel" id="mlabel"></span><button id="next" aria-label="次へ">›</button></div><div class="seg" id="per"><button data-p="month" aria-pressed="true">月別</button><button data-p="year" aria-pressed="false">年別</button></div></div>
    <div class="total num" id="total">¥0</div>
    <div class="sub" id="sub"></div>
   </div>
@@ -131,7 +134,7 @@ h2{font:700 22px/1.2 "Space Grotesk","Noto Sans JP",sans-serif;margin:0 0 14px}
    <h2>月ごとの推移</h2>
    <div class="trend" id="trend"></div>
    <div class="tlab" id="tlab"></div>
-   <p class="note">利用日の月で集計。棒をタップするとその月を表示します。</p>
+   <p class="note" id="tnote"></p>
   </div>
  </div></section>
 
@@ -183,7 +186,7 @@ const RULES=[
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const yen=n=>(n<0?'−':'')+'¥'+Math.abs(Math.round(n)).toLocaleString('ja-JP');
-const S={stmts:{},cfg:{rules:{}},month:null,filter:null,q:'',shown:40,mode:'none',loading:true,view:(()=>{try{return localStorage.getItem('kakeibo-view')==='shop'?'shop':'cat'}catch(e){return 'cat'}})()};
+const S={stmts:{},cfg:{rules:{}},month:null,filter:null,q:'',shown:40,mode:'none',loading:true,year:null,period:(()=>{try{return localStorage.getItem('kakeibo-period')==='year'?'year':'month'}catch(e){return 'month'}})(),view:(()=>{try{return localStorage.getItem('kakeibo-view')==='shop'?'shop':'cat'}catch(e){return 'cat'}})()};
 let store=null,toastT;
 
 function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),3200)}
@@ -226,14 +229,22 @@ function render(){
  $('mode').textContent='データはこのスマホの中だけに保存され、外部には送信されません。'+(S.persist===false?'アプリをインストールすると消えにくくなります。':'');
  if(!has)return;
  if(!S.month||!ms.includes(S.month))S.month=ms[ms.length-1];
- const i=ms.indexOf(S.month);$('prev').disabled=i<=0;$('next').disabled=i>=ms.length-1;
- $('mlabel').textContent=mName(S.month);
- const mr=all.filter(r=>r.d.startsWith(S.month)),tot=mr.reduce((s,r)=>s+r.a,0);
+ const ys=[...new Set(ms.map(m=>m.slice(0,4)))],Y=S.period==='year';
+ if(!S.year||!ys.includes(S.year))S.year=S.month.slice(0,4);
+ for(const b of $('per').children)b.setAttribute('aria-pressed',String(b.dataset.p===S.period));
+ const keys=Y?ys:ms,cur=Y?S.year:S.month,i=keys.indexOf(cur);
+ $('prev').disabled=i<=0;$('next').disabled=i>=keys.length-1;
+ $('prev').setAttribute('aria-label',Y?'前の年':'前の月');$('next').setAttribute('aria-label',Y?'次の年':'次の月');
+ $('mlabel').textContent=Y?S.year+'年':mName(S.month);
+ const sumOf=k=>all.filter(r=>r.d.startsWith(k)).reduce((t,r)=>t+r.a,0);
+ const mr=all.filter(r=>r.d.startsWith(cur)),tot=mr.reduce((t,r)=>t+r.a,0);
  $('total').textContent=yen(tot);
  const sub=[mr.length+'件'];
- if(i>0){const p=all.filter(r=>r.d.startsWith(ms[i-1])).reduce((s,r)=>s+r.a,0),d=tot-p;sub.push('前月比 '+(d>=0?'+':'')+yen(d))}
+ const pk=Y?String(+S.year-1):(()=>{let[y,m]=S.month.split('-').map(Number);m--;if(!m){m=12;y--}return y+'-'+String(m).padStart(2,'0')})();
+ if(keys.includes(pk)){const d=tot-sumOf(pk);sub.push((Y?'前年比 ':'前月比 ')+(d>=0?'+':'')+yen(d))}
+ if(Y){const n=new Set(mr.map(r=>r.d.slice(0,7))).size;if(n)sub.push('月平均 '+yen(tot/n)+'（'+n+'か月分）')}
  const big=mr.slice().sort((a,b)=>b.a-a.a)[0];if(big)sub.push('最大 '+big.s+' '+yen(big.a));
- const pays=[...new Set(mr.map(r=>r.pay))].filter(Boolean).sort();if(pays.length)sub.push(pays.map(p=>p.slice(5).replace('-','/')).join('・')+' 引き落とし分');
+ if(!Y){const pays=[...new Set(mr.map(r=>r.pay))].filter(p=>p&&p[0]!=='u').sort();if(pays.length)sub.push(pays.filter(p=>p[0]!=='u').map(p=>(+p.slice(5,7))+'/'+(+p.slice(8))).join('・')+' 引き落とし分')}
  $('sub').innerHTML=sub.map(t=>'<span>'+esc(t)+'</span>').join('');
  // categories
  const gs=groups(mr),pos=gs.reduce((t,g)=>t+Math.max(0,g.v),0);
@@ -243,9 +254,12 @@ function render(){
  $('cats').innerHTML=gs.map(g=>'<button class="cat'+(S.filter===g.k?' on':'')+'" data-k="'+esc(g.k)+'"><span class="nm"><i class="sw" style="background:'+g.col+'"></i>'+esc(g.label)+'<span class="n">'+g.n+'回</span></span><span class="v num">'+esc(yen(g.v))+'</span><span class="p num">'+pct(g)+'%</span></button>').join('');
  drawPie(gs,pos,tot,pct);
  // trend
- const tm=ms.slice(-12),tv=tm.map(m=>all.filter(r=>r.d.startsWith(m)).reduce((s,r)=>s+r.a,0)),tx=Math.max(1,...tv);
- $('trend').innerHTML=tm.map((m,k)=>'<button class="col'+(m===S.month?' on':'')+'" data-m="'+esc(m)+'" aria-label="'+esc(mName(m)+' '+yen(tv[k]))+'"><i style="height:'+(Math.max(0,tv[k])/tx*100).toFixed(1)+'%;position:relative">'+(m===S.month?'<span class="num" style="left:50%;transform:translateX(-50%)">'+esc(yen(tv[k]).replace(/,\d{3}$/,'千').replace('千','k'))+'</span>':'')+'</i></button>').join('');
+ const tm=Y?Array.from({length:12},(_,k)=>S.year+'-'+String(k+1).padStart(2,'0')):ms.slice(-12),tv=tm.map(sumOf),tx=Math.max(1,...tv),top=tv.indexOf(Math.max(...tv));
+ const short=v=>yen(v).replace(/,\d{3}$/,'k');
+ $('trend').innerHTML=tm.map((m,k)=>{const on=Y?tv[k]!==0:m===S.month,lab=Y?k===top&&tv[k]>0:m===S.month;
+  return '<button class="col'+(on?' on':'')+'" data-m="'+esc(m)+'"'+(ms.includes(m)?'':' disabled')+' aria-label="'+esc(mName(m)+' '+yen(tv[k]))+'"><i style="height:'+(Math.max(0,tv[k])/tx*100).toFixed(1)+'%;position:relative">'+(lab?'<span class="num" style="left:50%;transform:translateX(-50%)">'+esc(short(tv[k]))+'</span>':'')+'</i></button>'}).join('');
  $('tlab').innerHTML=tm.map(m=>'<span>'+(+m.slice(5))+'月</span>').join('');
+ $('tnote').textContent=Y?S.year+'年の月ごとの支出。棒をタップするとその月の明細を表示します。':'利用日の月で集計。棒をタップするとその月を表示します。';
  // list
  const fg=S.filter&&gs.find(g=>g.k===S.filter);
  $('chip').innerHTML=fg?'<span class="chip">'+esc(fg.label)+'<button id="clr" aria-label="絞り込みを解除">×</button></span>':'';
@@ -258,7 +272,7 @@ function render(){
 function renderStmts(){
  const ids=Object.keys(S.stmts).sort().reverse();
  $('stmts').innerHTML=ids.length?ids.map(id=>{const st=S.stmts[id],rs=st.rows||[],u=rs.reduce((s,r)=>s+r.a,0),ad=rs.reduce((s,r)=>s+(r.adj||0),0);
-  return '<div class="st"><div><b>'+esc((st.pay||'').replace(/-/g,'/'))+' 支払分</b><small class="num">'+rs.length+'件・利用 '+esc(yen(u))+(ad?'・調整 '+esc(yen(ad))+'・請求 '+esc(yen(u+ad)):'')+'</small></div><button class="btn del" data-del="'+esc(id)+'">削除</button></div>'}).join(''):'<p class="note">まだありません。</p>';
+  return '<div class="st"><div><b>'+esc((st.pay||'').replace(/-/g,'/'))+' 支払分</b><small style="font-variant-numeric:tabular-nums">'+rs.length+'件・利用 '+esc(yen(u))+(ad?'・調整 '+esc(yen(ad))+'・請求 '+esc(yen(u+ad)):'')+'</small></div><button class="btn del" data-del="'+esc(id)+'">削除</button></div>'}).join(''):'<p class="note">まだありません。</p>';
 }
 
 // ---- storage (IndexedDB, localStorage fallback)
@@ -300,10 +314,10 @@ async function importFiles(files){
    const iD=ix('利用日'),iS=ix('利用店名'),iA=ix('利用金額'),iM=ix('決済方法'),iJ=ix('調整額'),iP=ix('お支払日');
    const grp={};
    g.slice(hi+1).forEach(r=>{const d=ymd(r[iD]);if(!d)return;const pay=iP>=0&&ymd(r[iP])||('u'+d.slice(0,7));(grp[pay]=grp[pay]||[]).push({d,s:(r[iS]||'').trim()||'(不明)',a:int(r[iA]),m:iM>=0?(r[iM]||'').trim():'',adj:iJ>=0?int(r[iJ]):0})});
-   for(const pay in grp){const id='s-'+pay;await putStmt(id,{pay,rows:grp[pay],file:f.name.slice(0,120),at:new Date().toISOString()});n+=grp[pay].length;last=grp[pay].map(r=>r.d.slice(0,7)).sort().pop()}
+   for(const pay in grp){const id='s-'+pay;await putStmt(id,{pay,rows:grp[pay],file:f.name.slice(0,120),at:new Date().toISOString()});n+=grp[pay].length;const lm=grp[pay].map(r=>r.d.slice(0,7)).sort().pop();if(!last||lm>last)last=lm}
   }catch(e){toast(f.name+' を取り込めませんでした'+(e&&e.code==='quota_exceeded'?'（保存容量の上限）':''))}
  }
- if(n){S.month=last;S.filter=null;toast(n+'件の明細を取り込みました');render()}
+ if(n){S.month=last;S.year=last.slice(0,4);S.filter=null;toast(n+'件の明細を取り込みました');render()}
  $('file').value='';
 }
 
@@ -313,12 +327,14 @@ const dz=$('drop');
 ['dragover','dragenter'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();dz.classList.add('hot')}));
 ['dragleave','drop'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();if(t==='drop'||!e.relatedTarget)dz.classList.remove('hot')}));
 document.addEventListener('drop',e=>{const fs=[...(e.dataTransfer&&e.dataTransfer.files||[])];if(fs.length)importFiles(fs)});
-$('prev').onclick=()=>{const ms=monthsOf(rows()),i=ms.indexOf(S.month);if(i>0){S.month=ms[i-1];S.shown=40;render()}};
-$('next').onclick=()=>{const ms=monthsOf(rows()),i=ms.indexOf(S.month);if(i<ms.length-1){S.month=ms[i+1];S.shown=40;render()}};
+function step(dir){const ms=monthsOf(rows());if(S.period==='year'){const ys=[...new Set(ms.map(m=>m.slice(0,4)))],j=ys.indexOf(S.year)+dir;if(j<0||j>=ys.length)return;S.year=ys[j];const inY=ms.filter(m=>m.startsWith(S.year));S.month=dir<0?inY[inY.length-1]:inY[0]}else{const j=ms.indexOf(S.month)+dir;if(j<0||j>=ms.length)return;S.month=ms[j];S.year=S.month.slice(0,4)}S.shown=40;render()}
+$('prev').onclick=()=>step(-1);
+$('next').onclick=()=>step(1);
+$('per').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.p===S.period)return;S.period=b.dataset.p;if(S.period==='year')S.year=S.month.slice(0,4);S.filter=null;S.shown=40;try{localStorage.setItem('kakeibo-period',S.period)}catch(err){}render()};
 $('cats').onclick=e=>{const b=e.target.closest('.cat');if(!b)return;S.filter=S.filter===b.dataset.k?null:b.dataset.k;S.shown=40;render();$('list').scrollIntoView({behavior:'smooth',block:'start'})};
 $('seg').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.v===S.view)return;S.view=b.dataset.v;S.filter=null;S.shown=40;try{localStorage.setItem('kakeibo-view',S.view)}catch(err){}render()};
 $('pie').onclick=e=>{const p=e.target.closest('path');if(!p)return;S.filter=S.filter===p.dataset.k?null:p.dataset.k;S.shown=40;render()};
-$('trend').onclick=e=>{const b=e.target.closest('.col');if(b){S.month=b.dataset.m;S.shown=40;render()}};
+$('trend').onclick=e=>{const b=e.target.closest('.col');if(!b||b.disabled)return;S.month=b.dataset.m;S.year=S.month.slice(0,4);if(S.period==='year'){S.period='month';try{localStorage.setItem('kakeibo-period','month')}catch(err){}}S.shown=40;render()};
 $('chip').onclick=e=>{if(e.target.id==='clr'){S.filter=null;render()}};
 $('q').oninput=e=>{S.q=e.target.value;S.shown=40;render()};
 $('more').onclick=()=>{S.shown+=40;render()};
@@ -334,7 +350,7 @@ $('imp').addEventListener('change',async e=>{const f=e.target.files[0];e.target.
  catch(err){toast('この家計簿のバックアップファイルではないようです')}});
 let pendingRestore=null;
 {const b=document.createElement('button');b.className='btn del arm';b.id='rst';b.hidden=true;$('impl').after(b);
- b.onclick=async()=>{const x=pendingRestore;if(!x)return;pendingRestore=null;b.hidden=true;$('impl').hidden=false;S.stmts=x.stmts||{};S.cfg={rules:{...((x.cfg&&x.cfg.rules)||{})}};S.month=null;await save('stmts');await save('cfg');render();toast('復元しました')}}
+ b.onclick=async()=>{const x=pendingRestore;if(!x)return;pendingRestore=null;b.hidden=true;$('impl').hidden=false;S.stmts=x.stmts||{};S.cfg={rules:{...((x.cfg&&x.cfg.rules)||{})}};S.month=null;S.year=null;await save('stmts');await save('cfg');render();toast('復元しました')}}
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 render();boot();
 }
