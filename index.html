@@ -81,6 +81,8 @@ h2{font:700 22px/1.2 "Space Grotesk","Noto Sans JP",sans-serif;margin:0 0 14px}
 .tx .d{color:var(--mut);font-size:14px}
 .tx .s{overflow-wrap:anywhere}
 .tx .s small{display:block;color:var(--mut);font-size:13px}
+.ai{display:inline-block;margin-left:8px;padding:0 7px;border-radius:999px;background:#9c6ade;color:#fff;font-size:12px;font-weight:600;line-height:20px;white-space:nowrap}
+.ai.man{background:var(--soft);color:var(--mut)}
 .tx .a{text-align:right;font-weight:600}
 .tx select{grid-column:2/4;justify-self:start;font-size:16px;min-height:40px;padding:0 30px 0 12px;border:1.5px solid var(--line);border-radius:999px;background:var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23888'/%3E%3C/svg%3E") no-repeat right 12px center;appearance:none;-webkit-appearance:none}
 @media(min-width:700px){.tx{grid-template-columns:3.3em minmax(0,1fr) 10em 7.5em}.tx select{grid-column:auto;grid-row:1;grid-column:3;justify-self:stretch}.tx .a{grid-column:4;grid-row:1}}
@@ -143,7 +145,7 @@ h2{font:700 22px/1.2 "Space Grotesk","Noto Sans JP",sans-serif;margin:0 0 14px}
   <div class="tools"><input id="q" type="search" placeholder="店名で検索" autocomplete="off"><span id="chip"></span></div>
   <div id="list"></div>
   <button class="btn more" id="more" hidden>もっと見る</button>
-  <p class="note">カテゴリを変えると、同じ店名の明細は今後もそのカテゴリに自動で振り分けます。</p>
+  <p class="note">カテゴリを変えると、同じ店名の明細は今後もそのカテゴリになります。AIもそれを学習して、似た名前の店を同じように分類します。</p>
  </div></section>
 </main>
 
@@ -160,6 +162,8 @@ h2{font:700 22px/1.2 "Space Grotesk","Noto Sans JP",sans-serif;margin:0 0 14px}
  <div>
   <h2>取り込み済みの明細</h2>
   <div id="stmts"></div>
+  <h2 style="margin-top:28px">分類AI</h2>
+  <p class="note" id="aiinfo" style="margin:0"></p>
   <h2 style="margin-top:28px">バックアップ</h2>
   <p class="note" id="mode" style="margin:0 0 12px"></p>
   <div class="bud"><button class="btn" id="exp">書き出す</button><label class="btn" for="imp" id="impl">復元する</label><input id="imp" type="file" accept=".json,application/json" hidden></div>
@@ -190,7 +194,32 @@ const S={stmts:{},cfg:{rules:{}},month:null,filter:null,q:'',shown:40,mode:'none
 let store=null,toastT;
 
 function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),3200)}
-function catOf(store){const r=S.cfg.rules[store];if(r&&CATS.includes(r))return r;const n=store.normalize('NFKC').toLowerCase().replace(/\s+/g,'');for(const[c,k]of RULES)if(k.some(w=>n.includes(w.replace(/\s+/g,''))))return c;return 'その他'}
+// ---- classification: manual choice > keyword rules > on-device AI (naive Bayes on character n-grams)
+function ruleCat(store){const n=store.normalize('NFKC').toLowerCase().replace(/\s+/g,'');for(const[c,k]of RULES)if(k.some(w=>n.includes(w.replace(/\s+/g,''))))return c;return null}
+function manualCat(store){const r=S.cfg.rules[store];return r&&CATS.includes(r)?r:null}
+function feats(store){const t=store.normalize('NFKC').toLowerCase().replace(/株式会社|\(株\)/g,'').replace(/[\s\d()\[\]{}\-・.,、。&'"!?#/:;*+_~|<>（）「」【】]/g,'');const o=new Set();if(t.length===1)o.add(t);for(let k=2;k<=3;k++)for(let i=0;i+k<=t.length;i++)o.add(t.slice(i,i+k));return [...o]}
+const AI={src:null,rules:null,M:null,cache:new Map()};
+function aiModel(){
+ if(AI.src===S.stmts&&AI.rules===S.cfg.rules&&AI.M)return AI.M;
+ const names=new Map();for(const st of Object.values(S.stmts))for(const r of(st.rows||[]))if(!names.has(skey(r.s)))names.set(skey(r.s),r.s);
+ for(const x in S.cfg.rules)if(!names.has(skey(x)))names.set(skey(x),x);
+ const C={},V=new Set();let D=0,nm=0,nr=0;
+ for(const s of names.values()){let c=manualCat(s),w=3;if(c)nm++;else{c=ruleCat(s);w=1;if(c)nr++}if(!c)continue;
+  const o=C[c]||(C[c]={d:0,t:0,f:{}});o.d+=w;D+=w;for(const f of feats(s)){o.f[f]=(o.f[f]||0)+w;o.t+=w;V.add(f)}}
+ AI.src=S.stmts;AI.rules=S.cfg.rules;AI.cache=new Map();AI.M={C,V,D,nm,nr,K:Object.keys(C).length};return AI.M}
+function aiPredict(store){
+ const M=aiModel();if(M.K<2)return null;
+ const fs=feats(store).filter(f=>M.V.has(f));if(fs.length<2)return null;
+ const a=0.5,Vn=M.V.size,sc=[];
+ for(const c in M.C){const o=M.C[c];let l=Math.log((o.d+1)/(M.D+M.K));for(const f of fs)l+=Math.log(((o.f[f]||0)+a)/(o.t+a*Vn));sc.push([c,l])}
+ sc.sort((x,y)=>y[1]-x[1]);const mx=sc[0][1],z=sc.reduce((t,[,l])=>t+Math.exp(l-mx),0);
+ return {c:sc[0][0],p:1/z,hits:fs.length}}
+function classify(store){
+ aiModel();if(AI.cache.has(store))return AI.cache.get(store);
+ let r;const m=manualCat(store);
+ if(m)r={c:m,src:'manual'};else{const k=ruleCat(store);if(k)r={c:k,src:'rule'};else{const p=aiPredict(store);r=p&&p.p>=0.6?{c:p.c,src:'ai',p:p.p}:{c:'その他',src:'none'}}}
+ AI.cache.set(store,r);return r}
+function catOf(store){return classify(store).c}
 function rows(){return Object.values(S.stmts).flatMap(st=>(st.rows||[]).map(r=>({...r,pay:st.pay})))}
 function monthsOf(rs){return [...new Set(rs.map(r=>r.d.slice(0,7)))].sort()}
 const mName=m=>{const[y,mo]=m.split('-');return y+'年'+(+mo)+'月'};
@@ -225,7 +254,7 @@ function drawPie(gs,pos,tot,pct){
 function render(){
  const all=rows(),ms=monthsOf(all),has=all.length>0;
  $('heroData').hidden=!has;$('heroEmpty').hidden=has||S.loading;$('main').hidden=!has;
- renderStmts();
+ renderStmts();renderAI();
  $('mode').textContent='データはこのスマホの中だけに保存され、外部には送信されません。'+(S.persist===false?'アプリをインストールすると消えにくくなります。':'');
  if(!has)return;
  if(!S.month||!ms.includes(S.month))S.month=ms[ms.length-1];
@@ -266,9 +295,13 @@ function render(){
  const q=S.q.normalize('NFKC').toLowerCase();
  const lr=mr.filter(r=>inGroup(r,gs)&&(!q||r.s.normalize('NFKC').toLowerCase().includes(q))).sort((a,b)=>b.d.localeCompare(a.d)||b.a-a.a);
  const opts=c=>CATS.map(x=>'<option'+(x===c?' selected':'')+'>'+x+'</option>').join('');
- $('list').innerHTML=lr.length?lr.slice(0,S.shown).map(r=>{const c=catOf(r.s);return '<div class="tx"><span class="d num">'+(+r.d.slice(5,7))+'/'+(+r.d.slice(8))+'</span><span class="s">'+esc(r.s)+'<small>'+esc(r.m||'')+'</small></span><span class="a num">'+esc(yen(r.a))+'</span><select data-s="'+esc(r.s)+'" aria-label="カテゴリ">'+opts(c)+'</select></div>'}).join(''):'<p class="note">該当する明細はありません。</p>';
+ $('list').innerHTML=lr.length?lr.slice(0,S.shown).map(r=>{const k=classify(r.s),c=k.c,tag=k.src==='ai'?'<b class="ai">AI推定 '+Math.min(99,Math.round(k.p*100))+'%</b>':k.src==='manual'?'<b class="ai man">手動</b>':'';return '<div class="tx"><span class="d num">'+(+r.d.slice(5,7))+'/'+(+r.d.slice(8))+'</span><span class="s">'+esc(r.s)+'<small>'+esc(r.m||'')+tag+'</small></span><span class="a num">'+esc(yen(r.a))+'</span><select data-s="'+esc(r.s)+'" aria-label="カテゴリ">'+opts(c)+'</select></div>'}).join(''):'<p class="note">該当する明細はありません。</p>';
  $('more').hidden=lr.length<=S.shown;
 }
+function renderAI(){
+ const M=aiModel(),seen=new Set();let n=0;
+ for(const st of Object.values(S.stmts))for(const r of(st.rows||[])){const k=skey(r.s);if(seen.has(k))continue;seen.add(k);if(classify(r.s).src==='ai')n++}
+ $('aiinfo').textContent=M.K<2?'明細を取り込むと、このスマホの中で学習を始めます。':'店名の文字の並びから、キーワードに当てはまらない店のジャンルを推定します。学習データ：'+(M.nm+M.nr)+'店（手で直した '+M.nm+'店・キーワードで分かった '+M.nr+'店）。いまAIが分類している店：'+n+'店。明細のジャンルを手で直すほど賢くなります。学習も推定もこのスマホの中だけで行います。'}
 function renderStmts(){
  const ids=Object.keys(S.stmts).sort().reverse();
  $('stmts').innerHTML=ids.length?ids.map(id=>{const st=S.stmts[id],rs=st.rows||[],u=rs.reduce((s,r)=>s+r.a,0),ad=rs.reduce((s,r)=>s+(r.adj||0),0);
