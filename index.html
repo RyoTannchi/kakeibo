@@ -7,6 +7,7 @@
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1a1c21" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
+<script>try{var t=localStorage.getItem("kakeibo-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -201,7 +202,12 @@ body.locked{overflow:hidden}
  <div class="scrim" id="scrim"></div>
  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="mtitle">
   <div class="phead"><h2 id="mtitle">メニュー</h2><button class="close" id="closeBtn" aria-label="メニューを閉じる">×</button></div>
-  <section style="border-top:0;padding-top:8px">
+  <section>
+   <h3>表示モード</h3>
+   <div class="seg" id="theme"><button data-t="auto" aria-pressed="true">自動</button><button data-t="light" aria-pressed="false">ライト</button><button data-t="dark" aria-pressed="false">ダーク</button></div>
+   <p class="note">「自動」はスマホの設定に合わせます。</p>
+  </section>
+  <section>
    <h3>明細の取り込み</h3>
    <div class="drop" id="drop">
     <div>CSVファイルをここにドロップ、またはボタンから選択。複数のファイルもまとめて取り込めます。</div>
@@ -434,6 +440,12 @@ $('next').onclick=()=>step(1);
 let lastFocus=null;
 function openMenu(){lastFocus=document.activeElement;$('drawer').hidden=false;document.body.classList.add('locked');$('menuBtn').setAttribute('aria-expanded','true');$('closeBtn').focus()}
 function closeMenu(){if($('drawer').hidden)return;$('drawer').hidden=true;document.body.classList.remove('locked');$('menuBtn').setAttribute('aria-expanded','false');if(lastFocus&&lastFocus.focus)lastFocus.focus()}
+function applyTheme(t){const r=document.documentElement;if(t==='light'||t==='dark')r.dataset.theme=t;else{delete r.dataset.theme;t='auto'}
+ for(const b of $('theme').children)b.setAttribute('aria-pressed',String(b.dataset.t===t));
+ const metas=document.querySelectorAll('meta[name=theme-color]');metas[0].content=t==='dark'?'#1a1c21':'#ffffff';metas[1].content=t==='light'?'#ffffff':'#1a1c21';
+ try{t==='auto'?localStorage.removeItem('kakeibo-theme'):localStorage.setItem('kakeibo-theme',t)}catch(e){}}
+applyTheme(document.documentElement.dataset.theme||'auto');
+$('theme').onclick=e=>{const b=e.target.closest('button');if(b)applyTheme(b.dataset.t)};
 $('menuBtn').onclick=openMenu;$('tabMenu').onclick=openMenu;
 for(const t of document.querySelectorAll('.tab[data-go]'))t.onclick=()=>{const el=$(t.dataset.go);if(t.dataset.go==='top')scrollTo({top:0,behavior:'smooth'});else if(el&&!el.closest('[hidden]'))el.scrollIntoView({behavior:'smooth',block:'start'})};
 {const secs=['top','secPie','secList'],tabs=[...document.querySelectorAll('.tab[data-go]')];addEventListener('scroll',()=>{let cur='top';for(const id of secs.slice(1)){const el=$(id);if(el&&el.getBoundingClientRect().top<innerHeight*0.4)cur=id}tabs.forEach(t=>t.classList.toggle('on',t.dataset.go===cur))},{passive:true})}$('closeBtn').onclick=closeMenu;$('scrim').onclick=closeMenu;
