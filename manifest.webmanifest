@@ -1,5 +1,5 @@
 {
-  "name": "Ryoの家計簿",
+  "name": "家計簿",
   "short_name": "家計簿",
   "description": "PayPayカードの利用明細CSVを取り込んで月ごと・カテゴリごとに集計する家計簿",
   "lang": "ja",
