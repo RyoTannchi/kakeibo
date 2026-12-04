@@ -1,4 +1,4 @@
-const V = 'kakeibo-v3';
+const V = 'kakeibo-v4';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable.png'];
 
 self.addEventListener('install', e => {
