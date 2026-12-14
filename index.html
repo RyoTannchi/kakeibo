@@ -92,6 +92,7 @@ h2{font:700 17px/1.3 var(--sans);margin:0}
 .tools input{flex:1 1 12em;min-height:42px;font-size:16px;padding:0 14px;border:0;border-radius:12px;background:var(--soft)}
 .chip{display:inline-flex;align-items:center;gap:4px;min-height:34px;padding:0 4px 0 12px;border-radius:999px;background:var(--accs);color:var(--acc);font-size:13px;font-weight:700}
 .chip button{border:0;background:transparent;color:inherit;width:28px;height:28px;cursor:pointer;font-size:17px}
+.tx .dt{font-size:12px;color:var(--mut);white-space:nowrap}
 .dhead{font-size:13px;font-weight:700;color:var(--mut);padding:14px 0 4px}
 .tx{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:2px 12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
 .tx:last-child{border-bottom:0}
@@ -198,7 +199,7 @@ body.locked{overflow:hidden}
   </section>
 
   <section class="card" id="secList">
-   <div class="chead"><h2>明細</h2></div>
+   <div class="chead"><h2>明細</h2><div class="seg" id="sort"><button data-o="date" aria-pressed="true">日付</button><button data-o="desc" aria-pressed="false">高い順</button><button data-o="asc" aria-pressed="false">安い順</button></div></div>
    <div class="tools"><input id="q" type="search" placeholder="店名で検索" autocomplete="off"><span id="chip"></span></div>
    <div id="list"></div>
    <button class="more" id="more" hidden>もっと見る</button>

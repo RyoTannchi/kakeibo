@@ -1,7 +1,7 @@
 // Offline-first service worker.
 // The app always runs from the copy saved on this phone. A new version is downloaded in the background
 // when the browser checks for one, but it is only switched in when the user presses 「更新する」 in the app.
-const VERSION = '2026.12.05';
+const VERSION = '2026.12.14';
 const APP = 'kakeibo-app-';            // one cache per app version
 const META = 'kakeibo-meta';           // remembers which version the user is on
 const SHARE = 'kakeibo-share';         // files received from the Android share sheet
